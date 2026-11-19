@@ -25,9 +25,7 @@ export function PdfCard({ reading, busy, onReplace, onRemove }: PdfCardProps) {
         </span>
         <span class="row__text">
           <span class="row__title">PDF</span>
-          <span class="row__meta">
-            {pages === undefined ? 'Copy kept in Majula' : `${pages} pages · copy kept in Majula`}
-          </span>
+          <span class="row__meta">Copy kept in Majula</span>
         </span>
       </div>
       {pages === undefined ? null : (

@@ -18,7 +18,7 @@ interface LocationCardProps {
 
 function sourceLine(hasCoordinates: boolean, hasListing: boolean): string {
   if (hasListing && hasCoordinates) return 'From a Google Maps listing, with coordinates';
-  if (hasListing) return 'Google Maps listing kept · no coordinates in it';
+  if (hasListing) return 'From a Google Maps listing, without coordinates';
   if (hasCoordinates) return 'From here, or pasted coordinates';
   return 'Tap Here, or paste coordinates or a Maps link';
 }
@@ -57,10 +57,6 @@ export function LocationCard({ lat, lon, hasListing, busy, onClear, onCopy }: Lo
           </button>
         </div>
       )}
-      <p class="card__note">
-        <Icon name="shield" size={16} />
-        Stays on this phone. Here works without signal.
-      </p>
     </section>
   );
 }

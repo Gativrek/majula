@@ -226,9 +226,6 @@ export function HomeScreen(props: HomeScreenProps) {
             }
             onOpen={onOpen}
           />
-          {items.length === 0 ? null : (
-            <p class="list-hint">Hold a row to delete it. Swipe sideways for the next list.</p>
-          )}
         </section>
       </div>
       <CaptureBar

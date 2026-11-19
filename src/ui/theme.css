@@ -235,7 +235,7 @@ input {
   flex: 1;
   margin: 0;
   font-size: 1.375rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
@@ -257,7 +257,7 @@ input {
 .section__title {
   margin: 0;
   font-size: var(--size-title);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .section__count,
@@ -279,8 +279,6 @@ input {
   color: var(--colour-text-dim);
   font-size: var(--size-small);
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
 }
 
 /* Habits: one card each, logged with a tap. Several scroll sideways rather than wrapping. */
@@ -362,7 +360,7 @@ input {
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 0;
   margin: 0 var(--space-4);
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--colour-border);
   border-radius: 999px;
   background: var(--colour-surface);
@@ -1136,7 +1134,7 @@ input::placeholder {
 .kitchen__title {
   margin: 0;
   font-size: var(--size-title);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
 }
@@ -1193,8 +1191,6 @@ input::placeholder {
   color: var(--colour-text-dim);
   font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
 }
 
 .kitchen__ingredients {
@@ -1278,7 +1274,7 @@ input::placeholder {
 /* Stars: an empty star is an outline, a full one is filled gold, a half is a full one clipped. */
 .stars {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
 
 .star {
@@ -1611,8 +1607,6 @@ a.button {
   color: var(--colour-text-dim);
   font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
 }
 
 .top-bar__stack {
@@ -1630,7 +1624,7 @@ a.button {
 .top-bar__name {
   overflow: hidden;
   font-size: 1.0625rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1646,7 +1640,7 @@ a.button {
 .module-title {
   margin: 0;
   font-size: 1.625rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -1947,14 +1941,6 @@ mark {
   padding: 0 var(--space-3);
 }
 
-/* How to delete, said once under the list rather than as a button on every row. */
-.list-hint {
-  margin: 0;
-  color: var(--colour-text-dim);
-  font-size: var(--size-caption);
-  text-align: center;
-}
-
 /* A workout's exercise: the name folds the card to one line. */
 .card__fold {
   display: flex;
@@ -1985,7 +1971,7 @@ mark {
   flex: 1;
   min-width: 0;
   font-size: var(--size-title);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .card__fold-summary {
@@ -2022,7 +2008,7 @@ mark {
   gap: 10px;
   margin: 0;
   font-size: var(--size-title);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .card__heading > .icon {

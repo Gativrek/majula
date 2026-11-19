@@ -39,7 +39,7 @@
    * a held row's face already moves.
    */
   button:not(.row__open, .row__delete):active {
-    transform: scale(0.95);
+    transform: scale(0.97);
   }
 
   .row__open:active {
