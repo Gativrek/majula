@@ -14,6 +14,11 @@ android/local.properties
 android/capacitor-cordova-android-plugins/
 *.apk
 *.keystore
+*.jks
+
+# Release signing: the key's passwords, and where the signed APKs land (scripts/release.mjs).
+android/keystore.properties
+/release/
 
 # Generated from node_modules/pdfjs-dist by scripts/copy-pdfjs-assets.mjs.
 public/pdfjs/
