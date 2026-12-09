@@ -18,10 +18,12 @@ export function createMemoryFileStore(): MemoryFileStore {
   const files: Record<StorageRoot, Map<string, string | Uint8Array>> = {
     export: new Map(),
     private: new Map(),
+    staging: new Map(),
   };
   const directories: Record<StorageRoot, Set<string>> = {
     export: new Set(),
     private: new Set(),
+    staging: new Set(),
   };
 
   function readOrThrow(root: StorageRoot, path: string): string | Uint8Array {

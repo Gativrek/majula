@@ -21,7 +21,7 @@ import { InvariantError, ValidationError } from '../lib/errors.ts';
 import { log } from '../lib/logger.ts';
 import type { Clock } from '../lib/time.ts';
 import { nowTimestamp, systemClock } from '../lib/time.ts';
-import type { FileStore } from './files.ts';
+import type { FileStore, StorageRoot } from './files.ts';
 import { EXPORT_DIRECTORY, EXPORT_FILE_NAME, EXPORT_PDF_DIRECTORY } from './files.ts';
 
 /** Identifies the file as ours before anything tries to read it as a database. */
@@ -153,17 +153,17 @@ export interface ImportResult {
   restoredPdfs: number;
 }
 
-async function restoreAttachedPdfs(files: FileStore): Promise<number> {
+async function restoreAttachedPdfs(files: FileStore, from: StorageRoot): Promise<number> {
   const source = exportPath(EXPORT_PDF_DIRECTORY);
-  if (!(await files.exists('export', source))) {
+  if (!(await files.exists(from, source))) {
     log.info('import.no_pdf_directory', {});
     return 0;
   }
-  const names = await files.listDirectory('export', source);
+  const names = await files.listDirectory(from, source);
   await files.ensureDirectory('private', EXPORT_PDF_DIRECTORY);
   for (const name of names) {
     await files.copyFile(
-      { root: 'export', path: `${source}/${name}` },
+      { root: from, path: `${source}/${name}` },
       { root: 'private', path: `${EXPORT_PDF_DIRECTORY}/${name}` },
     );
   }
@@ -173,13 +173,21 @@ async function restoreAttachedPdfs(files: FileStore): Promise<number> {
 /**
  * Replace the database with the contents of the export container.
  *
+ * `from` is where the container is: in Documents where Export wrote it, or `staging`,
+ * where the folder the owner picked was copied (`services/backup-folder.ts`). Both hold it
+ * at the same relative paths.
+ *
  * Refuses an export written by a newer build, and migrates an older one forward
  * after restoring it at its own version (SPECS §5).
  *
  * @throws {InvariantError} when the export is ahead of this build.
  */
-export async function importDatabase(driver: SqlDriver, files: FileStore): Promise<ImportResult> {
-  const text = await files.readText('export', exportPath(EXPORT_FILE_NAME));
+export async function importDatabase(
+  driver: SqlDriver,
+  files: FileStore,
+  from: StorageRoot = 'export',
+): Promise<ImportResult> {
+  const text = await files.readText(from, exportPath(EXPORT_FILE_NAME));
   const envelope = parseEnvelope(text);
 
   if (envelope.schema_version > TARGET_SCHEMA_VERSION) {
@@ -217,7 +225,7 @@ export async function importDatabase(driver: SqlDriver, files: FileStore): Promi
 
   const toSchemaVersion = await runMigrations(driver);
 
-  const restoredPdfs = envelope.pdfs_included ? await restoreAttachedPdfs(files) : 0;
+  const restoredPdfs = envelope.pdfs_included ? await restoreAttachedPdfs(files, from) : 0;
   if (!envelope.pdfs_included) {
     log.info('import.data_only_export', {});
   }

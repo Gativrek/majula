@@ -12,9 +12,11 @@ import { log } from '../lib/logger.ts';
 /**
  * Where a path is rooted. `export` is user-accessible storage — the export container
  * has to be reachable from a file manager or it is not a backup. `private` is the
- * app's own data directory, where attached PDFs are copied (ADR-004).
+ * app's own data directory, where attached PDFs are copied (ADR-004). `staging` is the
+ * app's cache, where an export the owner picked is copied so Import can read it
+ * (`services/backup-folder.ts`).
  */
-export type StorageRoot = 'export' | 'private';
+export type StorageRoot = 'export' | 'private' | 'staging';
 
 export interface FileStore {
   ensureDirectory(root: StorageRoot, path: string): Promise<void>;
@@ -53,6 +55,7 @@ export async function createDeviceFileStore(): Promise<FileStore> {
   const directoryFor: Record<StorageRoot, (typeof Directory)[keyof typeof Directory]> = {
     export: Directory.Documents,
     private: Directory.Data,
+    staging: Directory.Cache,
   };
 
   async function ensureDirectory(root: StorageRoot, path: string): Promise<void> {

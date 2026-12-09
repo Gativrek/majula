@@ -151,6 +151,34 @@ describe('export and import', function backupSuite() {
     await restored.driver.close();
   });
 
+  it('imports a picked folder from staging, where Documents is unreadable', async function staged() {
+    // After a reinstall the app may not read the export in Documents, so the folder the
+    // owner picks is copied into the cache first (services/backup-folder.ts).
+    const source = await freshDatabase(1);
+    const exported = createMemoryFileStore();
+    exported.put('private', 'pdfs/abc.pdf', 'pretend-pdf');
+    await source.store.create({
+      type: 'reading',
+      title: 'Kept across a reinstall',
+      payload: { pdf_path: 'pdfs/abc.pdf', page_count: 14, last_page: 6 },
+    });
+    await exportDatabase(source.driver, exported);
+    await source.driver.close();
+
+    const files = createMemoryFileStore();
+    files.put('staging', EXPORT_JSON, await exported.readText('export', EXPORT_JSON));
+    files.put('staging', `${EXPORT_DIRECTORY}/pdfs/abc.pdf`, 'pretend-pdf');
+
+    const restored = await freshDatabase(2);
+    const result = await importDatabase(restored.driver, files, 'staging');
+    assert.equal(result.restoredRows > 0, true);
+    assert.equal(result.restoredPdfs, 1);
+    assert.equal(await files.readText('private', 'pdfs/abc.pdf'), 'pretend-pdf');
+    assert.deepEqual(files.paths('export'), [], 'Documents was never touched');
+    assert.equal((await restored.store.list())[0]?.title, 'Kept across a reinstall');
+    await restored.driver.close();
+  });
+
   it('refuses an export from a newer build', async function refuseNewer() {
     const { driver, store } = await freshDatabase();
     const files = createMemoryFileStore();

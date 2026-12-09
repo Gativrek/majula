@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AppContext } from '../services/database.ts';
 import { exportDatabase, importDatabase } from '../services/backup.ts';
+import { stageBackupFolder } from '../services/backup-folder.ts';
 import { EXPORT_DIRECTORY, EXPORT_FILE_NAME } from '../services/files.ts';
 import { Icon } from './Icon.tsx';
 
@@ -50,11 +51,16 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
   async function onImport(): Promise<void> {
     const confirmed = confirm(
       `Import replaces everything currently on this phone with ` +
-        `${EXPORT_DIRECTORY}/${EXPORT_FILE_NAME}. It does not merge. Continue?`,
+        `${EXPORT_DIRECTORY}/${EXPORT_FILE_NAME}. It does not merge. ` +
+        `Next, pick the ${EXPORT_DIRECTORY} folder. Continue?`,
     );
     if (!confirmed) return;
     await run('Import', async function importNow() {
-      const result = await importDatabase(context.driver, context.files);
+      // The picker, not a direct read: after a reinstall Android will not let this app
+      // read the export a previous install wrote (services/backup-folder.ts).
+      const from = await stageBackupFolder();
+      if (from === null) return 'Nothing imported.';
+      const result = await importDatabase(context.driver, context.files, from);
       await onDataChanged();
       return (
         `Imported ${result.restoredRows} row(s) from schema v${result.fromSchemaVersion}, ` +
