@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Gesture } from '../src/ui/swipe.ts';
-import { swipeTurn } from '../src/ui/swipe.ts';
+import type { Gesture, PageRelease } from '../src/ui/swipe.ts';
+import { dragOffset, pageRelease, swipeTurn } from '../src/ui/swipe.ts';
 
 /** A quick, clean swipe on a page that fits the width, unless told otherwise. */
 function gesture(overrides: Partial<Gesture>): Gesture {
@@ -45,5 +45,45 @@ describe('swiping between pages (reading-queue.md 11a)', function swipeSuite() {
     // At the right edge, still able to scroll left: a swipe left turns forward.
     assert.equal(swipeTurn(gesture({ dx: -150, couldScrollLeft: true })), 'next');
     assert.equal(swipeTurn(gesture({ dx: 150, couldScrollRight: true })), 'previous');
+  });
+});
+
+/** A slow release on a 360px list with a category on both sides, unless told otherwise. */
+function release(overrides: Partial<PageRelease>): PageRelease {
+  return { dx: 0, width: 360, velocity: 0, hasNext: true, hasPrevious: true, ...overrides };
+}
+
+describe('letting go of a dragged list (SPECS §2.2, The list)', function releaseSuite() {
+  it('lands on the neighbour once it has more than a third of the width', function far() {
+    assert.equal(pageRelease(release({ dx: -130 })), 'next');
+    assert.equal(pageRelease(release({ dx: 130 })), 'previous');
+  });
+
+  it('springs back from a peek', function peek() {
+    assert.equal(pageRelease(release({ dx: -100 })), null);
+    assert.equal(pageRelease(release({ dx: 90 })), null);
+  });
+
+  it('lands on a short flick in the direction of the drag', function flick() {
+    assert.equal(pageRelease(release({ dx: -50, velocity: -0.8 })), 'next');
+    assert.equal(pageRelease(release({ dx: 50, velocity: 0.8 })), 'previous');
+  });
+
+  it('springs back when the finger reversed before letting go', function reversed() {
+    assert.equal(pageRelease(release({ dx: -100, velocity: 0.8 })), null);
+  });
+
+  it('never takes a twitch for a flick', function twitch() {
+    assert.equal(pageRelease(release({ dx: -20, velocity: -1.5 })), null);
+  });
+
+  it('stays put at either end of the row', function ends() {
+    assert.equal(pageRelease(release({ dx: -300, hasNext: false })), null);
+    assert.equal(pageRelease(release({ dx: 300, hasPrevious: false })), null);
+  });
+
+  it('follows the finger, and gives only a little at an end', function offset() {
+    assert.equal(dragOffset(-80, true), -80);
+    assert.equal(dragOffset(-80, false), -20);
   });
 });

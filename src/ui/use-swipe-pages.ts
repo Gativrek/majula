@@ -3,8 +3,8 @@ import { useEffect, useRef } from 'react';
 import { swipeTurn } from './swipe.ts';
 
 /**
- * Swiping turns pages: the PDF viewer's (`docs/modules/reading-queue.md` criterion 11a)
- * and the list's categories (SPECS §2.2, The list).
+ * Swiping turns the PDF viewer's pages (`docs/modules/reading-queue.md` criterion 11a).
+ * The list's categories follow the finger instead: use-drag-pages.ts.
  *
  * The listeners are passive and never cancel the browser's own scrolling; the touch is
  * judged only once the finger lifts, so a zoomed page still pans and a long page still
