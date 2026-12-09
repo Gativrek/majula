@@ -15,7 +15,10 @@
     "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning \"test/*.test.ts\"",
     "sync": "npm run build && cap sync android",
     "apk": "npm run sync && cd android && .\\gradlew.bat assembleDebug",
-    "install:apk": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk"
+    "install:apk": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
+    "release:apk": "node scripts/release.mjs",
+    "release:publish": "node scripts/release.mjs --publish",
+    "install:release": "node scripts/install-release.mjs"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",

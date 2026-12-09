@@ -145,10 +145,7 @@ export function SearchScreen({
 
         {searching ? (
           <section class="section">
-            <div class="section__head">
-              <h2 class="kicker">{`${hits.length} result${hits.length === 1 ? '' : 's'}`}</h2>
-              <span class="section__count">Every category</span>
-            </div>
+            <h2 class="kicker">{`${hits.length} result${hits.length === 1 ? '' : 's'}`}</h2>
             <ItemList
               items={results}
               tagsByItem={rowTags}

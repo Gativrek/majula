@@ -121,7 +121,9 @@ background.
 
 ## Install
 
-Android only, and from source. There is no release channel and no store listing.
+Android only. Build it from source, or install a signed release from GitHub through
+[Obtainium](https://github.com/ImranR98/Obtainium) (see Releases below). There is no store
+listing.
 
 You need Node 22 or newer — the tests run TypeScript directly — a JDK with `JAVA_HOME`
 pointing at it, and the Android SDK. Android Studio supplies the last two.
@@ -154,6 +156,63 @@ not a bug to fix — acceptance runs on the device anyway.
 The rest of the scripts: `npm run typecheck`, `npm test` (Node's own runner, over
 `test/*.test.ts`), `npm run build`, and `npm run sync` to push a build into the Android
 project after any dependency change.
+
+---
+
+## Releases
+
+A release is a signed APK attached to a GitHub release, which Obtainium on the phone
+installs as an update. Android installs an update only if it is signed with the same key
+as the installed app, so every release must use one key, kept off the repository and
+backed up. **Lose the key and the next update cannot install**: the only way forward is
+an uninstall, which deletes the database.
+
+### Once: the signing key
+
+Make the key somewhere outside the repository. `keytool` comes with the JDK and asks for
+the passwords itself:
+
+```
+keytool -genkeypair -keystore C:/Users/<you>/keys/majula-release.keystore -alias majula -keyalg RSA -keysize 4096 -validity 36500
+```
+
+Back the keystore file up, with its passwords, somewhere other than this computer. Then
+write `android/keystore.properties`. It is not committed. Forward slashes again:
+
+```
+storeFile=C:/Users/<you>/keys/majula-release.keystore
+storePassword=<the keystore password>
+keyAlias=majula
+keyPassword=<the key password>
+```
+
+### Each release
+
+The version lives in `package.json` alone. The APK's versionName is that string and its
+versionCode is derived from it, and the release is tagged with `v` plus that string, so
+Obtainium can compare the two.
+
+```
+npm version patch --no-git-tag-version
+git commit -am "Release 0.1.1"
+git push
+npm run release:publish
+```
+
+`npm run release:publish` builds the signed APK into `release/` and creates the GitHub
+release for it. It stops before publishing if the key is missing, the tree has
+uncommitted changes, GitHub does not have the commit, or that version is already
+released. `npm run release:apk` builds the same APK without publishing it, and
+`npm run install:release` puts it on a phone connected over USB.
+
+### On the phone
+
+In Obtainium, **Add app** with `https://github.com/Gativrek/majula`. The defaults work.
+
+A phone that has a build from `npm run apk` has one signed with this computer's debug
+key, and Android refuses the release over it. Switch it once: **Export** from Backup,
+copy the export off the phone, uninstall Majula, install it from Obtainium, then
+**Import** the export. Updates after that install over it and keep the data.
 
 ---
 
