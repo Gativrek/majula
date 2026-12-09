@@ -246,6 +246,35 @@ input {
   padding: 0 var(--space-4);
 }
 
+/*
+ * The list and its neighbours either side (HomeScreen, use-drag-pages.ts). A drag moves the
+ * track; the neighbours ride on it a page-width away, so the next list slides in beside
+ * the current one. Clipped sideways only, so the list still runs down the scroll area.
+ * The neighbours are out of flow and never set the scroll height.
+ */
+.pager {
+  overflow-x: clip;
+}
+
+.pager__track {
+  position: relative;
+}
+
+.section--peek {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+.section--peek-next {
+  transform: translateX(100%);
+}
+
+.section--peek-previous {
+  transform: translateX(-100%);
+}
+
 .section__head {
   display: flex;
   align-items: center;

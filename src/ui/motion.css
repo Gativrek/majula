@@ -226,6 +226,16 @@
     view-transition-name: done-fold;
   }
 
+  /*
+   * A neighbouring category's list, beside the current one for a drag (HomeScreen), takes
+   * no part in a transition: its Done fold would share `done-fold` with the current list's,
+   * and two elements with one name cancel the whole transition.
+   */
+  .section--peek,
+  .section--peek * {
+    view-transition-name: none !important;
+  }
+
   /* Painted above the list, so nothing moving in the scroll area draws over it. */
   .capture-bar {
     view-transition-name: capture-bar;
