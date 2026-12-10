@@ -13,6 +13,8 @@ import {
   toggleDone,
 } from '../services/items.ts';
 import { splitNote } from '../services/notes.ts';
+import { shareText } from '../services/share-out.ts';
+import { entriesText } from '../services/share-text.ts';
 import { newRecipeDraft } from '../services/recipe-draft.ts';
 import { newRoutineDraft } from '../services/workout-draft.ts';
 import { CaptureBar } from './CaptureBar.tsx';
@@ -221,6 +223,15 @@ export function HomeScreen(props: HomeScreenProps) {
     if (screen !== null) props.onOpenScreen(screen);
   }
 
+  /** A tag view's entries, all of them, sent off together: `#pc`, then everything under it. */
+  async function shareTag(name: string): Promise<void> {
+    try {
+      await shareText(entriesText(items), `#${name}`);
+    } catch (error) {
+      action.report(error);
+    }
+  }
+
   const mixed = tag !== null || shown.types.length > 1;
   const foldDone = tag === null && shown.types.every(isCheckable);
   const openCount = items.filter((item) => !item.done).length;
@@ -255,6 +266,16 @@ export function HomeScreen(props: HomeScreenProps) {
                     ? `${openCount} open`
                     : `${items.length} item${items.length === 1 ? '' : 's'}`}
                 </span>
+                {tag === null || items.length === 0 ? null : (
+                  <button
+                    type="button"
+                    class="section__link section__link--icon"
+                    onClick={() => void shareTag(tag)}
+                  >
+                    <Icon name="share" size={16} />
+                    Share all
+                  </button>
+                )}
               </div>
               <ItemList
                 items={items}

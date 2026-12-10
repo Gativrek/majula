@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { ItemOfType } from '../data/types.ts';
 import type { AppContext } from '../services/database.ts';
 import { joinNote, saveNoteText } from '../services/notes.ts';
+import { shareText } from '../services/share-out.ts';
+import { entryText } from '../services/share-text.ts';
 import { Icon } from './Icon.tsx';
 import { ModuleHeader } from './ModuleHeader.tsx';
 import { useBackStep } from './use-back-step.ts';
@@ -57,6 +59,17 @@ export function NoteScreen({ context, note: initial, onClose, onChanged }: NoteS
     }
   }
 
+  /** Off to the computer, or wherever the owner picks in the share sheet. */
+  async function share(): Promise<void> {
+    try {
+      await shareText(entryText(note), note.title);
+    } catch (error) {
+      setProblem(
+        `That did not share: ${error instanceof Error ? error.message : 'unknown failure'}.`,
+      );
+    }
+  }
+
   return (
     <div class="kitchen kitchen--editing">
       <ModuleHeader
@@ -94,7 +107,14 @@ export function NoteScreen({ context, note: initial, onClose, onChanged }: NoteS
             Save note
           </button>
         </footer>
-      ) : null}
+      ) : (
+        <footer class="kitchen__actions">
+          <button type="button" class="button button--quiet" onClick={() => void share()}>
+            <Icon name="share" size={20} />
+            Share
+          </button>
+        </footer>
+      )}
     </div>
   );
 }

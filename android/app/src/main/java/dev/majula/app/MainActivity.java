@@ -27,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         // Plugins written inside the app must be registered before the bridge starts.
         registerPlugin(ShareInboxPlugin.class);
         registerPlugin(BackupFolderPlugin.class);
+        registerPlugin(ShareOutPlugin.class);
         super.onCreate(savedInstanceState);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

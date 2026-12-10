@@ -283,6 +283,12 @@ input {
   min-height: 1.5rem;
 }
 
+/* The title takes the slack, so a tag view's count and Share all sit together at the end. */
+.section__head > .section__title,
+.section__head > .tag-chip {
+  margin-right: auto;
+}
+
 .section__title {
   margin: 0;
   font-size: var(--size-title);
@@ -301,6 +307,13 @@ input {
   padding: 0 0 0 var(--space-3);
   border: 0;
   background: none;
+}
+
+.section__link--icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--colour-gold);
 }
 
 .kicker {
