@@ -255,12 +255,11 @@ it does, which was the point of writing them down.
 
 ## Status
 
-Every module described above is built, and all of them are verified on the phone — every
+Version 1.0. Every module described above is built and verified on the phone — every
 module spec ends in a list of observable checks, run on the device rather than asserted.
-What still waits on that is the most recent work: a redesign of the list, clearing the
-Done fold in one action, the per-category colours and motion, swiping between modules,
-Share, and export, import and Restore through the folder picker. When those pass on the
-phone, this is 1.0.
+That includes the latest work: the list redesign, clearing the Done fold in one action,
+the per-category colours and motion, swiping between modules, Share, and export, import
+and Restore through the folder picker.
 
 ---
 
