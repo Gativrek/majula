@@ -39,6 +39,12 @@ export interface ExportOptions {
   /** SPECS §5: PDFs are included by default; this is the flag that leaves them out. */
   includePdfs?: boolean;
   clock?: Clock;
+  /**
+   * Where the container is written. On the device Export writes to `staging` and the
+   * owner then picks the folder it is copied to (`services/backup-folder.ts`), because a
+   * reinstalled app may not overwrite the export a previous install left in Documents.
+   */
+  to?: StorageRoot;
 }
 
 export interface ExportResult {
@@ -52,7 +58,7 @@ function exportPath(...parts: string[]): string {
   return [EXPORT_DIRECTORY, ...parts].join('/');
 }
 
-async function copyAttachedPdfs(files: FileStore): Promise<number> {
+async function copyAttachedPdfs(files: FileStore, to: StorageRoot): Promise<number> {
   const source = EXPORT_PDF_DIRECTORY;
   if (!(await files.exists('private', source))) {
     log.info('export.no_pdf_directory', {});
@@ -62,7 +68,7 @@ async function copyAttachedPdfs(files: FileStore): Promise<number> {
   for (const name of names) {
     await files.copyFile(
       { root: 'private', path: `${source}/${name}` },
-      { root: 'export', path: exportPath(EXPORT_PDF_DIRECTORY, name) },
+      { root: to, path: exportPath(EXPORT_PDF_DIRECTORY, name) },
     );
   }
   return names.length;
@@ -80,6 +86,7 @@ export async function exportDatabase(
 ): Promise<ExportResult> {
   const includePdfs = options.includePdfs ?? true;
   const clock = options.clock ?? systemClock;
+  const to = options.to ?? 'export';
 
   const schemaVersion = await readSchemaVersion(driver);
   const columns = tableColumnsForVersion(schemaVersion);
@@ -87,8 +94,8 @@ export async function exportDatabase(
     throw new InvariantError(`no table registry for schema_version ${schemaVersion}`);
   }
 
-  await files.ensureDirectory('export', EXPORT_DIRECTORY);
-  await files.ensureDirectory('export', exportPath(EXPORT_PDF_DIRECTORY));
+  await files.ensureDirectory(to, EXPORT_DIRECTORY);
+  await files.ensureDirectory(to, exportPath(EXPORT_PDF_DIRECTORY));
 
   const envelope: ExportEnvelope = {
     format: EXPORT_FORMAT,
@@ -98,9 +105,9 @@ export async function exportDatabase(
     tables: await dumpTables(driver, columns),
   };
 
-  await files.writeText('export', exportPath(EXPORT_FILE_NAME), JSON.stringify(envelope));
+  await files.writeText(to, exportPath(EXPORT_FILE_NAME), JSON.stringify(envelope));
 
-  const pdfCount = includePdfs ? await copyAttachedPdfs(files) : 0;
+  const pdfCount = includePdfs ? await copyAttachedPdfs(files, to) : 0;
   log.info('export.done', { schemaVersion, pdfsIncluded: includePdfs, pdfCount });
 
   return {
@@ -146,6 +153,91 @@ export function parseEnvelope(text: string): ExportEnvelope {
   };
 }
 
+/**
+ * Where the database is saved just before an import replaces it, in the app's private
+ * storage: always writable, whatever a previous install left in Documents, and reachable
+ * from the Backup panel's Restore rather than through a file manager.
+ */
+export const SNAPSHOT_DIRECTORY = 'before-import';
+const SNAPSHOT_PREFIX = 'majula-before-import-';
+/** Enough to step back past a mistaken import or two, without filling storage. */
+export const SNAPSHOTS_KEPT = 3;
+
+/**
+ * An import failed after the old data was already cleared. The data from just before it
+ * is in `snapshot`, and {@link restoreSnapshot} puts it back.
+ */
+export class ImportInterruptedError extends Error {
+  override readonly name = 'ImportInterruptedError';
+  readonly snapshot: string;
+
+  constructor(snapshot: string, options: { cause: unknown }) {
+    const reason = options.cause instanceof Error ? options.cause.message : String(options.cause);
+    super(`import stopped partway (${reason})`, options);
+    this.snapshot = snapshot;
+  }
+}
+
+function snapshotPath(name: string): string {
+  return `${SNAPSHOT_DIRECTORY}/${name}`;
+}
+
+/**
+ * Save the database as it is, data only, in the export envelope. PDFs stay out: import
+ * never deletes the copies in private storage, so they are still there afterwards.
+ *
+ * @returns the snapshot's file name.
+ */
+async function writeSnapshot(driver: SqlDriver, files: FileStore, clock: Clock): Promise<string> {
+  const schemaVersion = await readSchemaVersion(driver);
+  const columns = tableColumnsForVersion(schemaVersion);
+  if (columns === null) {
+    throw new InvariantError(`no table registry for schema_version ${schemaVersion}`);
+  }
+  const exportedAt = nowTimestamp(clock);
+  const envelope: ExportEnvelope = {
+    format: EXPORT_FORMAT,
+    schema_version: schemaVersion,
+    exported_at: exportedAt,
+    pdfs_included: false,
+    tables: await dumpTables(driver, columns),
+  };
+  // ISO time with the colons swapped out: sorts by name, and is a legal file name anywhere.
+  const name = `${SNAPSHOT_PREFIX}${exportedAt.replace(/:/g, '-')}.json`;
+  await files.ensureDirectory('private', SNAPSHOT_DIRECTORY);
+  await files.writeText('private', snapshotPath(name), JSON.stringify(envelope));
+  log.info('import.snapshot_written', { name });
+  return name;
+}
+
+/** The saved snapshots, newest first. */
+export async function listSnapshots(files: FileStore): Promise<string[]> {
+  if (!(await files.exists('private', SNAPSHOT_DIRECTORY))) return [];
+  const names = await files.listDirectory('private', SNAPSHOT_DIRECTORY);
+  return names
+    .filter((name) => name.startsWith(SNAPSHOT_PREFIX) && name.endsWith('.json'))
+    .sort()
+    .reverse();
+}
+
+/**
+ * Delete all but the newest {@link SNAPSHOTS_KEPT}. A snapshot that will not delete is
+ * left for next time: tidying up never fails an import that already succeeded.
+ */
+async function pruneSnapshots(files: FileStore): Promise<void> {
+  const stale = (await listSnapshots(files)).slice(SNAPSHOTS_KEPT);
+  for (const name of stale) {
+    try {
+      await files.deleteFile('private', snapshotPath(name));
+    } catch (error) {
+      log.warn('import.snapshot_not_pruned', {
+        name,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
 export interface ImportResult {
   fromSchemaVersion: number;
   toSchemaVersion: number;
@@ -171,6 +263,19 @@ async function restoreAttachedPdfs(files: FileStore, from: StorageRoot): Promise
 }
 
 /**
+ * Put back the data saved just before an earlier import. It goes through the same path
+ * as an import, so the data being replaced is itself saved first.
+ */
+export async function restoreSnapshot(
+  driver: SqlDriver,
+  files: FileStore,
+  name: string,
+  options: { clock?: Clock } = {},
+): Promise<ImportResult> {
+  return replaceDatabase(driver, files, 'private', snapshotPath(name), options.clock);
+}
+
+/**
  * Replace the database with the contents of the export container.
  *
  * `from` is where the container is: in Documents where Export wrote it, or `staging`,
@@ -186,8 +291,24 @@ export async function importDatabase(
   driver: SqlDriver,
   files: FileStore,
   from: StorageRoot = 'export',
+  options: { clock?: Clock } = {},
 ): Promise<ImportResult> {
-  const text = await files.readText(from, exportPath(EXPORT_FILE_NAME));
+  return replaceDatabase(driver, files, from, exportPath(EXPORT_FILE_NAME), options.clock);
+}
+
+/**
+ * Save the current data, then replace it with the envelope at `from`/`path`.
+ *
+ * @throws {ImportInterruptedError} when it fails after the old data was cleared.
+ */
+async function replaceDatabase(
+  driver: SqlDriver,
+  files: FileStore,
+  from: StorageRoot,
+  path: string,
+  clock: Clock = systemClock,
+): Promise<ImportResult> {
+  const text = await files.readText(from, path);
   const envelope = parseEnvelope(text);
 
   if (envelope.schema_version > TARGET_SCHEMA_VERSION) {
@@ -213,19 +334,32 @@ export async function importDatabase(
   // than a refused import.
   const prepared = prepareRestore(columns, envelope.tables);
 
+  // Nothing has changed yet. If the snapshot cannot be written the import stops here,
+  // because past this point the only copy of the current data would be the one being
+  // dropped.
+  const snapshot = await writeSnapshot(driver, files, clock);
+
   // Rebuild the schema at the export's own version before putting its rows back. An
   // older export was written against an older shape, and the migrations that follow are
   // what carry it forward; pouring old rows straight into the current schema would skip
   // every transformation those migrations exist to perform. Re-running a migration over
   // a schema that already holds its objects would fail on the second CREATE anyway.
-  await resetSchema(driver);
-  await runMigrations(driver, envelope.schema_version);
+  let restoredRows: number;
+  let toSchemaVersion: number;
+  try {
+    await resetSchema(driver);
+    await runMigrations(driver, envelope.schema_version);
+    restoredRows = await applyRestore(driver, prepared);
+    toSchemaVersion = await runMigrations(driver);
+  } catch (cause) {
+    log.error('import.interrupted', { snapshot });
+    throw new ImportInterruptedError(snapshot, { cause });
+  }
 
-  const restoredRows = await applyRestore(driver, prepared);
-
-  const toSchemaVersion = await runMigrations(driver);
-
+  // The rows are in. A PDF that fails to copy is reported, not unwound: the data is
+  // already the imported data, and the snapshot is there if it should not be.
   const restoredPdfs = envelope.pdfs_included ? await restoreAttachedPdfs(files, from) : 0;
+  await pruneSnapshots(files);
   if (!envelope.pdfs_included) {
     log.info('import.data_only_export', {});
   }

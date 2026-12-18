@@ -14,13 +14,14 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * Lets Import read an export the app did not write itself (SPECS §5).
+ * Lets Import read, and Export write, an export the app did not write itself (SPECS §5).
  *
  * Android lets an app read a file in Documents only if that same install created it. After
  * a reinstall, or on a new phone, the export in Documents/Majula belongs to no one this app
@@ -30,6 +31,9 @@ import java.io.OutputStream;
  * So the owner picks the Majula folder (or Documents, which holds it), and this copies
  * majula-export.json and the pdfs folder beside it into the app's cache, at the same
  * relative paths the export uses. Import then reads them from there, unchanged (backup.ts).
+ *
+ * Export is the same in reverse: it writes into the cache, and `publish` copies that into
+ * the folder the owner picks, replacing the export there whichever install wrote it.
  */
 @CapacitorPlugin(name = "BackupFolder")
 public class BackupFolderPlugin extends Plugin {
@@ -42,13 +46,116 @@ public class BackupFolderPlugin extends Plugin {
     /** Ask for the folder, then stage its contents. Resolves `{ staged: false }` on cancel. */
     @PluginMethod
     public void stage(PluginCall call) {
+        startActivityForResult(call, folderPicker(), "onFolderPicked");
+    }
+
+    /** Ask for a folder, then copy the staged export into it. Resolves `{ published: false }` on cancel. */
+    @PluginMethod
+    public void publish(PluginCall call) {
+        startActivityForResult(call, folderPicker(), "onPublishFolderPicked");
+    }
+
+    /** Empty the staging area, so an export carries nothing left from an earlier one. */
+    @PluginMethod
+    public void clear(PluginCall call) {
+        deleteRecursively(new File(getContext().getCacheDir(), FOLDER));
+        call.resolve();
+    }
+
+    private Intent folderPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        // Open the picker where Export writes, so the usual case is one tap.
+        // Open the picker where the export lives, so the usual case is one tap.
         intent.putExtra(
             DocumentsContract.EXTRA_INITIAL_URI,
             DocumentsContract.buildDocumentUri(DOCUMENTS_AUTHORITY, "primary:Documents/" + FOLDER)
         );
-        startActivityForResult(call, intent, "onFolderPicked");
+        return intent;
+    }
+
+    @ActivityCallback
+    private void onPublishFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("published", false);
+            call.resolve(cancelled);
+            return;
+        }
+        Uri tree = data.getData();
+        new Thread(() -> {
+            try {
+                File source = new File(getContext().getCacheDir(), FOLDER);
+                String folder = publishExport(tree, source);
+                deleteRecursively(source);
+                JSObject published = new JSObject();
+                published.put("published", true);
+                published.put("folder", folder);
+                call.resolve(published);
+            } catch (Exception error) {
+                call.reject(error.getMessage() == null ? "could not write to the folder" : error.getMessage(), error);
+            }
+        }).start();
+    }
+
+    /** @return the name of the folder the export went into. */
+    private String publishExport(Uri tree, File source) throws IOException {
+        File exportFile = new File(source, EXPORT_FILE);
+        if (!exportFile.isFile()) throw new IOException("nothing was exported");
+        ContentResolver resolver = getContext().getContentResolver();
+        String folder = DocumentsContract.getTreeDocumentId(tree);
+        String folderName = displayName(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, folder));
+        // The owner picked Documents, or anywhere else, rather than a Majula folder: make one.
+        if (!FOLDER.equals(folderName)) {
+            folder = findOrCreate(resolver, tree, folder, FOLDER, DocumentsContract.Document.MIME_TYPE_DIR);
+            folderName = FOLDER;
+        }
+        String exportDocument = findOrCreate(resolver, tree, folder, EXPORT_FILE, "application/json");
+        copyOut(resolver, exportFile, DocumentsContract.buildDocumentUriUsingTree(tree, exportDocument));
+
+        File[] pdfs = new File(source, PDF_FOLDER).listFiles();
+        String pdfFolder = findOrCreate(resolver, tree, folder, PDF_FOLDER, DocumentsContract.Document.MIME_TYPE_DIR);
+        if (pdfs != null) {
+            for (File pdf : pdfs) {
+                String document = findOrCreate(resolver, tree, pdfFolder, pdf.getName(), "application/pdf");
+                copyOut(resolver, pdf, DocumentsContract.buildDocumentUriUsingTree(tree, document));
+            }
+        }
+        return folderName;
+    }
+
+    private String displayName(ContentResolver resolver, Uri document) {
+        String[] columns = { DocumentsContract.Document.COLUMN_DISPLAY_NAME };
+        try (Cursor cursor = resolver.query(document, columns, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+        }
+        return null;
+    }
+
+    private String findOrCreate(ContentResolver resolver, Uri tree, String parent, String name, String mimeType)
+        throws IOException {
+        String existing = findChild(resolver, tree, parent, name);
+        if (existing != null) return existing;
+        Uri created = DocumentsContract.createDocument(
+            resolver,
+            DocumentsContract.buildDocumentUriUsingTree(tree, parent),
+            mimeType,
+            name
+        );
+        if (created == null) throw new IOException("could not create " + name);
+        return DocumentsContract.getDocumentId(created);
+    }
+
+    /** Replace the document's contents: "wt" truncates, so a shorter export leaves no tail. */
+    private void copyOut(ContentResolver resolver, File from, Uri to) throws IOException {
+        try (InputStream in = new FileInputStream(from); OutputStream out = resolver.openOutputStream(to, "wt")) {
+            if (out == null) throw new IOException("could not write " + from.getName());
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
     }
 
     @ActivityCallback

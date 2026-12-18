@@ -1,15 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppContext } from '../services/database.ts';
-import { exportDatabase, importDatabase } from '../services/backup.ts';
-import { stageBackupFolder } from '../services/backup-folder.ts';
+import {
+  exportDatabase,
+  ImportInterruptedError,
+  importDatabase,
+  listSnapshots,
+  restoreSnapshot,
+} from '../services/backup.ts';
+import { exportThroughFolder, stageBackupFolder } from '../services/backup-folder.ts';
 import { EXPORT_DIRECTORY, EXPORT_FILE_NAME } from '../services/files.ts';
 import { Icon } from './Icon.tsx';
 
 /**
  * Export and import (SPECS §5). Purge sits under Deleted (`PurgeButton`).
  *
- * Import replaces the database rather than merging into it, so it asks first. A failure
- * says what failed and what to do about it, and never prints a stack trace (CODESTYLE §7).
+ * Import replaces the database rather than merging into it, so it asks first, and saves
+ * what it replaces: Restore puts that back. A failure says what failed and what to do
+ * about it, and never prints a stack trace (CODESTYLE §7).
  */
 
 interface BackupPanelProps {
@@ -19,6 +26,16 @@ interface BackupPanelProps {
 
 type Status = { kind: 'info' | 'error'; message: string } | null;
 
+/** `majula-before-import-2026-12-18T10-30-00.000Z.json` → when it was saved, readable. */
+function snapshotTime(name: string): string {
+  const match = /(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2}(?:\.\d+)?)Z/.exec(name);
+  if (match === null) return name;
+  const when = new Date(`${match[1]}T${match[2]}:${match[3]}:${match[4]}Z`);
+  return Number.isNaN(when.getTime())
+    ? name
+    : when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 function describeFailure(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'an unknown failure';
@@ -27,6 +44,21 @@ function describeFailure(error: unknown): string {
 export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  const [snapshots, setSnapshots] = useState<string[]>([]);
+  /** After an interrupted import, the snapshot that holds the data from before it. */
+  const [pendingRestore, setPendingRestore] = useState<string | null>(null);
+
+  async function loadSnapshots(): Promise<void> {
+    try {
+      setSnapshots(await listSnapshots(context.files));
+    } catch {
+      setSnapshots([]);
+    }
+  }
+
+  useEffect(() => {
+    void loadSnapshots();
+  }, []);
 
   async function run(label: string, work: () => Promise<string>): Promise<void> {
     setBusy(true);
@@ -34,17 +66,36 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
     try {
       setStatus({ kind: 'info', message: await work() });
     } catch (error) {
-      setStatus({ kind: 'error', message: `${label} failed: ${describeFailure(error)}` });
+      if (error instanceof ImportInterruptedError) {
+        await onDataChanged();
+        setStatus({
+          kind: 'error',
+          message:
+            `${label} stopped partway (${describeFailure(error.cause)}), so the data on this ` +
+            `phone is incomplete. Everything from before is saved: press Restore below to put ` +
+            `it back.`,
+        });
+      } else {
+        setStatus({ kind: 'error', message: `${label} failed: ${describeFailure(error)}` });
+      }
     } finally {
+      await loadSnapshots();
       setBusy(false);
     }
   }
 
   async function onExport(includePdfs: boolean): Promise<void> {
     await run('Export', async function exportNow() {
-      const result = await exportDatabase(context.driver, context.files, { includePdfs });
-      const pdfs = includePdfs ? `, ${result.pdfCount} PDF(s)` : ', data only';
-      return `Exported to ${result.path} (schema v${result.schemaVersion}${pdfs}).`;
+      let summary = '';
+      // The picker, not a direct write: after a reinstall Android will not let this app
+      // overwrite the export a previous install wrote (services/backup-folder.ts).
+      const folder = await exportThroughFolder(async function write(to) {
+        const result = await exportDatabase(context.driver, context.files, { includePdfs, to });
+        const pdfs = includePdfs ? `, ${result.pdfCount} PDF(s)` : ', data only';
+        summary = `schema v${result.schemaVersion}${pdfs}`;
+      });
+      if (folder === null) return 'Nothing exported.';
+      return `Exported to ${folder}/${EXPORT_FILE_NAME} (${summary}).`;
     });
   }
 
@@ -60,11 +111,38 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
       // read the export a previous install wrote (services/backup-folder.ts).
       const from = await stageBackupFolder();
       if (from === null) return 'Nothing imported.';
-      const result = await importDatabase(context.driver, context.files, from);
+      try {
+        const result = await importDatabase(context.driver, context.files, from);
+        setPendingRestore(null);
+        await onDataChanged();
+        return (
+          `Imported ${result.restoredRows} row(s) from schema v${result.fromSchemaVersion}, ` +
+          `now at v${result.toSchemaVersion}. Restore puts back what was here before.`
+        );
+      } catch (error) {
+        if (error instanceof ImportInterruptedError) setPendingRestore(error.snapshot);
+        throw error;
+      }
+    });
+  }
+
+  const restoreTarget = pendingRestore ?? snapshots[0] ?? null;
+
+  async function onRestore(name: string): Promise<void> {
+    const confirmed = confirm(
+      `Restore replaces everything currently on this phone with the data saved on ` +
+        `${snapshotTime(name)}, just before an import. Continue?`,
+    );
+    if (!confirmed) return;
+    await run('Restore', async function restoreNow() {
+      // An interrupted restore leaves `pendingRestore` on this same snapshot, to try again.
+      setPendingRestore(name);
+      const result = await restoreSnapshot(context.driver, context.files, name);
+      setPendingRestore(null);
       await onDataChanged();
       return (
-        `Imported ${result.restoredRows} row(s) from schema v${result.fromSchemaVersion}, ` +
-        `now at v${result.toSchemaVersion}.`
+        `Restored ${result.restoredRows} row(s) from ${snapshotTime(name)}. ` +
+        `What was here is saved in turn, so Restore again undoes this.`
       );
     });
   }
@@ -124,6 +202,30 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
           Import
         </button>
       </section>
+
+      {restoreTarget === null ? null : (
+        <section class="card">
+          <div class="card__row">
+            <span class="tile">
+              <Icon name="restore" />
+            </span>
+            <span class="row__text">
+              <span class="row__title">Before the last import</span>
+              <span class="row__meta row__meta--wrap">
+                {`Saved ${snapshotTime(restoreTarget)}. Restore puts it back, replacing what is here.`}
+              </span>
+            </span>
+          </div>
+          <button
+            class="button button--outline"
+            type="button"
+            disabled={busy}
+            onClick={() => void onRestore(restoreTarget)}
+          >
+            Restore
+          </button>
+        </section>
+      )}
 
       {status === null ? null : (
         <p class={status.kind === 'error' ? 'banner banner--error' : 'banner banner--info'}>

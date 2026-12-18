@@ -211,8 +211,17 @@ export async function resetSchema(driver: SqlDriver): Promise<void> {
   const isVirtual = (row: { sql: string | null }): boolean =>
     row.sql !== null && /CREATE\s+VIRTUAL\s+TABLE/i.test(row.sql);
 
-  for (const table of [...tables.filter(isVirtual), ...tables.filter((row) => !isVirtual(row))]) {
-    await driver.executeScript(`DROP TABLE IF EXISTS "${table.name}";`);
+  // Dropping a table that rows elsewhere still point at is a foreign-key violation, and
+  // the catalogue lists tables in creation order, parents first. Everything goes, so the
+  // checks are off for the drops and back on before anything is written again. (The
+  // pragma is ignored inside a transaction; neither driver runs a script in one.)
+  await driver.executeScript('PRAGMA foreign_keys = OFF;');
+  try {
+    for (const table of [...tables.filter(isVirtual), ...tables.filter((row) => !isVirtual(row))]) {
+      await driver.executeScript(`DROP TABLE IF EXISTS "${table.name}";`);
+    }
+  } finally {
+    await driver.executeScript('PRAGMA foreign_keys = ON;');
   }
 
   log.info('schema.reset', { triggers: triggers.length, tables: tables.length });

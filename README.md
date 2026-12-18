@@ -44,6 +44,11 @@ Across all of them:
 - **Tag views** — saved filters over the single item store. Most modules are views,
   not separate screens with separate storage.
 - **Kitchen mode** — an open recipe keeps the screen awake and uses large type.
+- **Swipe between modules** — the next list slides in under the finger and settles
+  once it is far enough over.
+- **Share to the computer** — an open note has Share, and a tag view has Share all, which
+  hand plain text to Android's share sheet: Quick Share to the PC, email, a chat with
+  yourself. Tag things `#pc` during the day and send the lot from your desk.
 - **Export and backup** — see below. Not optional.
 
 Primary actions sit in the lower half of the screen. Cold start to typing in quick
@@ -73,15 +78,24 @@ These are not missing features. They are decisions.
 
 ## Your data
 
-- Everything lives in a SQLite database on the phone. Nothing leaves the device.
+- Everything lives in a SQLite database on the phone. Nothing leaves the device unless
+  you send it: Share hands text to an app you pick, and the app itself has no network
+  code.
 - Every feature works with no network. This is not a degraded mode; it is the only mode.
 - **Losing the phone loses the data** unless it has been exported. Export is therefore a
   hard requirement, not a nice-to-have.
-- **Export** writes all tables to `majula-export.json` in user-accessible storage, tagged
-  with its schema version, alongside a `pdfs/` directory holding every attached PDF.
-  A flag excludes the PDFs for a quick data-only dump.
+- **Export** writes all tables to `majula-export.json`, tagged with its schema version,
+  alongside a `pdfs/` directory holding every attached PDF. A flag excludes the PDFs for
+  a quick data-only dump. You pick the folder in Android's own picker — normally
+  `Documents/Majula` — because after a reinstall Android will not let the app overwrite
+  an export its previous install wrote.
 - **Import** restores from that export by replacing the database, not merging into it.
-  It refuses exports from a newer schema version and migrates older ones.
+  You pick the folder the same way, for the same reason. It refuses exports from a newer
+  schema version and migrates older ones.
+- **Before every import, the data being replaced is saved** in the app's private storage.
+  If the import stops partway, or it was the wrong export, **Restore** in Backup puts that
+  data back — and saves what it replaces, so Restore again undoes the restore. The newest
+  three are kept.
 - Desktop review of phone data happens through export, not sync.
 - Attached PDFs are copied into the app's private storage on import, so links never break
   when the original is moved, renamed or deleted. Because that copy is often the only one
@@ -244,7 +258,9 @@ it does, which was the point of writing them down.
 Every module described above is built, and all of them are verified on the phone — every
 module spec ends in a list of observable checks, run on the device rather than asserted.
 What still waits on that is the most recent work: a redesign of the list, clearing the
-Done fold in one action, and the per-category colours and motion.
+Done fold in one action, the per-category colours and motion, swiping between modules,
+Share, and export, import and Restore through the folder picker. When those pass on the
+phone, this is 1.0.
 
 ---
 
