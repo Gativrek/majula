@@ -8,6 +8,13 @@ import {
   restoreSnapshot,
 } from '../services/backup.ts';
 import { exportThroughFolder, stageBackupFolder } from '../services/backup-folder.ts';
+import {
+  disableFolderCopy,
+  enableFolderCopy,
+  FOLDER_COPY_FILE,
+  folderCopyAvailable,
+  folderCopyEnabled,
+} from '../services/folder-copy.ts';
 import { EXPORT_DIRECTORY, EXPORT_FILE_NAME } from '../services/files.ts';
 import { Icon } from './Icon.tsx';
 
@@ -44,6 +51,7 @@ function describeFailure(error: unknown): string {
 export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState(folderCopyEnabled);
   const [snapshots, setSnapshots] = useState<string[]>([]);
   /** After an interrupted import, the snapshot that holds the data from before it. */
   const [pendingRestore, setPendingRestore] = useState<string | null>(null);
@@ -96,6 +104,19 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
       });
       if (folder === null) return 'Nothing exported.';
       return `Exported to ${folder}/${EXPORT_FILE_NAME} (${summary}).`;
+    });
+  }
+
+  async function onFolderCopy(): Promise<void> {
+    await run('Folder copy', async function toggleCopy() {
+      if (copying) {
+        await disableFolderCopy();
+        setCopying(false);
+        return 'Folder copy is off. The last copy stays in the folder.';
+      }
+      if (!(await enableFolderCopy(context))) return 'No folder picked.';
+      setCopying(true);
+      return `Copied to ${FOLDER_COPY_FILE}. It updates each time you leave the app.`;
     });
   }
 
@@ -180,6 +201,31 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
           </button>
         </div>
       </section>
+
+      {folderCopyAvailable() ? (
+        <section class="card">
+          <div class="card__row">
+            <span class="tile">
+              <Icon name="backup" />
+            </span>
+            <span class="row__text">
+              <span class="row__title">Copy for the computer</span>
+              <span class="row__meta row__meta--wrap">
+                Keeps {FOLDER_COPY_FILE} up to date in a folder you pick, without PDFs. Anything
+                that can read the folder can read it.
+              </span>
+            </span>
+          </div>
+          <button
+            class="button button--outline"
+            type="button"
+            disabled={busy}
+            onClick={() => void onFolderCopy()}
+          >
+            {copying ? 'Turn off' : 'Pick a folder'}
+          </button>
+        </section>
+      ) : null}
 
       <section class="card">
         <div class="card__row">

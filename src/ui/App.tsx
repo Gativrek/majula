@@ -3,6 +3,7 @@ import { log } from '../lib/logger.ts';
 import type { AppContext } from '../services/database.ts';
 import { BonfireMark } from './BonfireMark.tsx';
 import { initialiseApp } from '../services/database.ts';
+import { startFolderCopy } from '../services/folder-copy.ts';
 import type { CategoryId } from './categories.ts';
 import { DEFAULT_CATEGORY } from './categories.ts';
 import { HomeScreen } from './HomeScreen.tsx';
@@ -69,6 +70,13 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(
+    function keepFolderCopy() {
+      return context === null ? undefined : startFolderCopy(context);
+    },
+    [context],
+  );
 
   const dataChanged = useCallback(async function bumpVersion(): Promise<void> {
     setVersion((current) => current + 1);

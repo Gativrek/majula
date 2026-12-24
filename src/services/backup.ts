@@ -74,6 +74,26 @@ async function copyAttachedPdfs(files: FileStore, to: StorageRoot): Promise<numb
   return names.length;
 }
 
+/** Every table as the export file holds it. */
+export async function buildEnvelope(
+  driver: SqlDriver,
+  pdfsIncluded: boolean,
+  clock: Clock = systemClock,
+): Promise<ExportEnvelope> {
+  const schemaVersion = await readSchemaVersion(driver);
+  const columns = tableColumnsForVersion(schemaVersion);
+  if (columns === null) {
+    throw new InvariantError(`no table registry for schema_version ${schemaVersion}`);
+  }
+  return {
+    format: EXPORT_FORMAT,
+    schema_version: schemaVersion,
+    exported_at: nowTimestamp(clock),
+    pdfs_included: pdfsIncluded,
+    tables: await dumpTables(driver, columns),
+  };
+}
+
 /**
  * Write the full export container to user-accessible storage.
  *
@@ -88,22 +108,11 @@ export async function exportDatabase(
   const clock = options.clock ?? systemClock;
   const to = options.to ?? 'export';
 
-  const schemaVersion = await readSchemaVersion(driver);
-  const columns = tableColumnsForVersion(schemaVersion);
-  if (columns === null) {
-    throw new InvariantError(`no table registry for schema_version ${schemaVersion}`);
-  }
+  const envelope = await buildEnvelope(driver, includePdfs, clock);
+  const schemaVersion = envelope.schema_version;
 
   await files.ensureDirectory(to, EXPORT_DIRECTORY);
   await files.ensureDirectory(to, exportPath(EXPORT_PDF_DIRECTORY));
-
-  const envelope: ExportEnvelope = {
-    format: EXPORT_FORMAT,
-    schema_version: schemaVersion,
-    exported_at: nowTimestamp(clock),
-    pdfs_included: includePdfs,
-    tables: await dumpTables(driver, columns),
-  };
 
   await files.writeText(to, exportPath(EXPORT_FILE_NAME), JSON.stringify(envelope));
 
@@ -189,19 +198,8 @@ function snapshotPath(name: string): string {
  * @returns the snapshot's file name.
  */
 async function writeSnapshot(driver: SqlDriver, files: FileStore, clock: Clock): Promise<string> {
-  const schemaVersion = await readSchemaVersion(driver);
-  const columns = tableColumnsForVersion(schemaVersion);
-  if (columns === null) {
-    throw new InvariantError(`no table registry for schema_version ${schemaVersion}`);
-  }
-  const exportedAt = nowTimestamp(clock);
-  const envelope: ExportEnvelope = {
-    format: EXPORT_FORMAT,
-    schema_version: schemaVersion,
-    exported_at: exportedAt,
-    pdfs_included: false,
-    tables: await dumpTables(driver, columns),
-  };
+  const envelope = await buildEnvelope(driver, false, clock);
+  const exportedAt = envelope.exported_at;
   // ISO time with the colons swapped out: sorts by name, and is a legal file name anywhere.
   const name = `${SNAPSHOT_PREFIX}${exportedAt.replace(/:/g, '-')}.json`;
   await files.ensureDirectory('private', SNAPSHOT_DIRECTORY);

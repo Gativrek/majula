@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareInboxPlugin.class);
         registerPlugin(BackupFolderPlugin.class);
         registerPlugin(ShareOutPlugin.class);
+        registerPlugin(FolderCopyPlugin.class);
         super.onCreate(savedInstanceState);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

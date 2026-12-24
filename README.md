@@ -61,7 +61,8 @@ capture is under about two seconds on the phone it was built for.
 These are not missing features. They are decisions.
 
 - No accounts, no login, no credentials of any kind.
-- No sync, no server, no cloud. One device.
+- No two-way sync, no server, no cloud. Edits happen on one device; the computer can only
+  look at a copy.
 - No calendar.
 - No analytics, charts or statistics screens. The habit streak count is the only number.
 - No PDF annotation, highlighting or margin notes.
@@ -96,7 +97,9 @@ These are not missing features. They are decisions.
   If the import stops partway, or it was the wrong export, **Restore** in Backup puts that
   data back — and saves what it replaces, so Restore again undoes the restore. The newest
   three are kept.
-- Desktop review of phone data happens through export, not sync.
+- **Copy for the computer** (off until you pick a folder) keeps `majula-live.json`, a
+  data-only export, up to date each time you leave the app. A folder-sync tool of your
+  choice can carry it to a desktop viewer; nothing is ever read back.
 - Attached PDFs are copied into the app's private storage on import, so links never break
   when the original is moved, renamed or deleted. Because that copy is often the only one
   left, exports include it by default.
