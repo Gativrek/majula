@@ -71,16 +71,17 @@ export function App() {
     };
   }, []);
 
-  useEffect(
-    function keepFolderCopy() {
-      return context === null ? undefined : startFolderCopy(context);
-    },
-    [context],
-  );
-
   const dataChanged = useCallback(async function bumpVersion(): Promise<void> {
     setVersion((current) => current + 1);
   }, []);
+
+  useEffect(
+    function keepFolderCopy() {
+      if (context === null) return undefined;
+      return startFolderCopy(context, () => void dataChanged());
+    },
+    [context, dataChanged],
+  );
 
   // places.md 15–17: a Google Maps share opens as a place; anything else is refused.
   useShareReceiver(context, {

@@ -61,8 +61,8 @@ capture is under about two seconds on the phone it was built for.
 These are not missing features. They are decisions.
 
 - No accounts, no login, no credentials of any kind.
-- No two-way sync, no server, no cloud. Edits happen on one device; the computer can only
-  look at a copy.
+- No full two-way sync, no server, no cloud. Edits happen on the phone; the computer looks
+  at a copy, and the only thing it can send back is a ticked to-do.
 - No calendar.
 - No analytics, charts or statistics screens. The habit streak count is the only number.
 - No PDF annotation, highlighting or margin notes.
@@ -99,7 +99,8 @@ These are not missing features. They are decisions.
   three are kept.
 - **Copy for the computer** (off until you pick a folder) keeps `majula-live.json`, a
   data-only export, up to date each time you leave the app. A folder-sync tool of your
-  choice can carry it to a desktop viewer; nothing is ever read back.
+  choice can carry it to a desktop viewer. The viewer can tick to-dos by writing
+  `majula-from-pc.json` in the same folder; Majula applies each tick once, when it opens.
 - Attached PDFs are copied into the app's private storage on import, so links never break
   when the original is moved, renamed or deleted. Because that copy is often the only one
   left, exports include it by default.

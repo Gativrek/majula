@@ -211,8 +211,9 @@ export function BackupPanel({ context, onDataChanged }: BackupPanelProps) {
             <span class="row__text">
               <span class="row__title">Copy for the computer</span>
               <span class="row__meta row__meta--wrap">
-                Keeps {FOLDER_COPY_FILE} up to date in a folder you pick, without PDFs. Anything
-                that can read the folder can read it.
+                Keeps {FOLDER_COPY_FILE} up to date in a folder you pick, without PDFs. To-dos
+                ticked in the desktop viewer are ticked here when Majula opens. Anything that can
+                read the folder can read the copy.
               </span>
             </span>
           </div>
